@@ -1,0 +1,98 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function logado() { return request.auth != null; }
+
+    // Só vale como gestor depois de confirmar o e-mail
+    function gestor() {
+      return logado()
+        && request.auth.token.email == 'olhovivoabcmogi@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+    function cadastro() {
+      return get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data;
+    }
+    function liberado() {
+      return logado()
+        && exists(/databases/$(database)/documents/usuarios/$(request.auth.uid))
+        && cadastro().status == 'liberado';
+    }
+
+    match /usuarios/{uid} {
+      allow get: if gestor() || (logado() && request.auth.uid == uid);
+      allow list: if gestor();
+
+      // Todo cadastro novo entra como pendente
+      allow create: if logado() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['nome','email','status','emailConfirmado','criadoEm'])
+        && request.resource.data.keys().hasAll(['nome','email','status','emailConfirmado','criadoEm'])
+        && request.resource.data.nome is string
+        && request.resource.data.nome.size() > 0
+        && request.resource.data.nome.size() <= 80
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.status == 'pendente'
+        && request.resource.data.emailConfirmado == request.auth.token.email_verified
+        && request.resource.data.criadoEm == request.time;
+
+      // O gestor muda o status; a própria pessoa só registra que confirmou o e-mail
+      allow update: if (gestor()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','decididoEm'])
+          && request.resource.data.status in ['pendente','liberado','recusado'])
+        || (logado() && request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['emailConfirmado'])
+          && request.resource.data.emailConfirmado == request.auth.token.email_verified);
+
+      allow delete: if gestor();
+    }
+
+    // Cada coordenador vê e lança só as suas validações
+    match /validacoes/{val} {
+      allow get: if gestor() || (liberado() && (resource == null || resource.data.uid == request.auth.uid));
+      allow list: if gestor() || (liberado() && resource.data.uid == request.auth.uid);
+
+      function fotosValidas() {
+        return request.resource.data.fotos is list
+          && request.resource.data.fotos.size() <= 5
+          && ['f_frente','f_conector','f_sn','f_powermeter','f_magictool'].hasAll(request.resource.data.fotos);
+      }
+
+      // O coordenador é sempre o nome do cadastro, e a data é a do servidor
+      allow create: if liberado()
+        && request.resource.data.keys().hasOnly(['uid','coordenador','respostas','fotos','envio','criadoEm'])
+        && request.resource.data.keys().hasAll(['uid','coordenador','respostas','fotos','envio','criadoEm'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.coordenador == cadastro().nome
+        && request.resource.data.envio.matches('[a-z0-9]{8,40}')
+        && val == request.auth.uid + '_' + request.resource.data.envio
+        && request.resource.data.respostas is map && request.resource.data.respostas.size() <= 30
+        && request.resource.data.respostas.designador is string
+        && request.resource.data.respostas.designador.size() > 0
+        && request.resource.data.respostas.designador.size() <= 60
+        && fotosValidas()
+        && request.resource.data.criadoEm == request.time;
+
+      // Depois de enviada, a única mudança possível é acrescentar as fotos da visita
+      allow update: if liberado()
+        && resource.data.uid == request.auth.uid
+        && resource.data.respostas.visita == 'Sim'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fotos'])
+        && fotosValidas()
+        && request.resource.data.fotos.hasAll(resource.data.fotos);
+
+      allow delete: if gestor();
+
+      match /fotos/{foto} {
+        allow read: if gestor() || (liberado()
+          && get(/databases/$(database)/documents/validacoes/$(val)).data.uid == request.auth.uid);
+        allow create: if liberado()
+          && request.resource.data.keys().hasOnly(['b'])
+          && request.resource.data.b is bytes
+          && request.resource.data.b.size() <= 400000
+          && getAfter(/databases/$(database)/documents/validacoes/$(val)).data.uid == request.auth.uid
+          && foto in getAfter(/databases/$(database)/documents/validacoes/$(val)).data.fotos;
+        allow delete: if gestor();
+      }
+    }
+  }
+}
