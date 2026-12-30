@@ -2,6 +2,7 @@
    AS PERGUNTAS
    t     texto da pergunta          op    opções de resposta
    tipo  'texto', 'foto' ou 'fixo' (nome do cadastro)
+   so    só aparece para esse papel
    se    só aparece quando outra pergunta tem aquela resposta
    lista opções longas, uma embaixo da outra
    Pode mudar os textos. Não mude o "id" de uma pergunta que já
@@ -18,6 +19,7 @@ const NA_ACS = { id: 'acs', v: 'Sim' }, NA_VISITA = { id: 'visita', v: 'Sim' };
 const GRUPOS = [
   { id: 'info', nome: 'Informações da certificação', perguntas: [
     { id: 'designador',   t: 'Designador', tipo: 'texto', max: 60, maiuscula: true },
+    { id: 'supervisor',   t: 'Supervisor', tipo: 'fixo', so: 'supervisor' },
     { id: 'coordenador',  t: 'Coordenador', tipo: 'fixo' },
     { id: 'motivo',       t: 'Motivo', op: MOTIVOS.map(m => m.o), lista: true },
     { id: 'potencia',     t: 'Potência atual', tipo: 'texto', max: 30, medidor: true, dica: 'Exemplo: -24,5' },

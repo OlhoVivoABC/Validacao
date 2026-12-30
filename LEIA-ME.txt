@@ -2,7 +2,8 @@ VALIDAÇÃO CERTIFICAÇÃO VIVO
 
 PARA VER AGORA, SEM CONFIGURAR NADA
 Extraia o zip e abra o index.html no Chrome ou Edge. Ele abre com dados de
-exemplo e um botão no alto para alternar entre Coordenador e Gestor.
+exemplo e um botão no alto para alternar entre Supervisor,
+Coordenador e Gestor.
 Depois de publicado, o mesmo exemplo fica no endereço terminado em ?exemplo
 
 
@@ -32,20 +33,29 @@ LIGAR O LOGIN (uma vez só)
    olhovivoabcmogi@gmail.com. Confirme pelo link que chega no e-mail.
    Esse é o acesso de gestor.
 
-7. Passe o link aos coordenadores. Cada um cria o cadastro e você libera na
-   aba "Acessos".
+7. Na aba "Equipe", inclua os coordenadores e depois os supervisores de cada um.
+
+8. Passe o link. Cada pessoa cria o cadastro com o e-mail que está na Equipe e
+   você libera na aba "Acessos".
 
 
 COMO FUNCIONA
 
-- O coordenador da validação é sempre o nome do cadastro. Não dá para trocar.
+- O papel de cada pessoa vem da aba "Equipe", pelo e-mail. Quem não está na
+  lista não lança. A lista fica só no banco: os arquivos do site são públicos.
+- O coordenador lança direto na base.
+- O supervisor lança e a validação fica "Aguardando". O coordenador dele
+  aprova, e só aí ela entra na base, ou devolve dizendo o que corrigir.
+- O gestor vê tudo, mas não aprova no lugar do coordenador.
+- Ao trocar o supervisor de coordenador, o que está em aberto vai junto.
 - Fabricante, modelo e S/N só aparecem com "Equipamento na ACS" = Sim.
 - As cinco fotos só aparecem com "Necessário visita no local" = Sim. Dá para
-  enviar sem elas: a validação fica em "Visitas sem todas as fotos" até o
-  coordenador juntar as que faltam.
+  enviar sem elas e juntar depois. O supervisor junta até a aprovação; depois
+  dela, só o coordenador.
 - Depois de enviada, só dá para acrescentar fotos. Só o gestor exclui.
 - O mesmo designador pode ser validado de novo; o site avisa quando já existe.
-- Cada coordenador vê só as suas. O gestor vê todas, dos últimos 90 dias.
+- O supervisor vê as suas, o coordenador as da equipe dele e o gestor vê
+  todas, dos últimos 90 dias.
 - Sem internet, a validação fica guardada no aparelho até a pessoa enviar.
 
 

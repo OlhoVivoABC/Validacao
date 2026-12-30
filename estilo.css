@@ -97,13 +97,21 @@ dialog{border:0;border-radius:var(--raio);background:var(--fundo2);color:#fff;pa
 .fs{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:18px}.fs img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;border-radius:var(--raio)}.fs figcaption{font-size:.875rem;margin-top:5px}
 .aviso{position:fixed;bottom:104px;left:50%;transform:translateX(-50%);background:var(--escuro);padding:12px 18px;border-radius:var(--raio);z-index:50;opacity:0;pointer-events:none;transition:opacity .2s;max-width:calc(100vw - 32px)}.aviso.on{opacity:1}
 
+.nb{white-space:nowrap}.tag.dev{background:var(--rosa);color:var(--escuro);padding:4px 9px;border-radius:3px}
+.assina{text-align:center;font-size:.8125rem;margin-top:24px}
+dialog label.c input,dialog label.c select,dialog textarea{display:block;width:100%;height:54px;margin-top:6px;border:0;border-radius:var(--raio);padding:0 14px;background:#fff;color:var(--escuro);color-scheme:light;font:inherit}dialog textarea{height:auto;padding:12px 14px;resize:vertical}dialog label.c input[readonly]{background:var(--ctl);color:#fff}
+/* equipe: o traço liga os supervisores ao coordenador */
+.time{margin-bottom:28px;table-layout:fixed}.time td:nth-child(2){width:200px}.time td:last-child{width:76px;text-align:end}.time td{overflow-wrap:anywhere}
+.time .coo td{border-top:0;background:var(--fundo2);padding-block:16px}.time .coo td:first-child{padding-inline-start:18px;font-size:1.1875rem}.time .coo td:last-child{padding-inline-end:18px}
+.time .sup td:first-child{padding-inline-start:42px;background:linear-gradient(var(--rosa),var(--rosa)) 18px 0/2px 100% no-repeat,linear-gradient(var(--rosa),var(--rosa)) 18px 50%/14px 2px no-repeat}.time .sup:last-child td:first-child{background-size:2px 50%,14px 2px}.time .sup td:last-child{padding-inline-end:18px}
+.sm{display:none}
 @media(max-width:860px){
   .w{padding-inline:20px}.quem{display:none}
   .capa .w{grid-template-columns:minmax(0,1fr);gap:0;min-height:0;padding-block:24px 40px}.capa h1{margin-top:28px;font-size:clamp(3.75rem,21vw,7rem)}.acesso{margin-top:150px;padding:24px}.capa .barras{inset:auto;top:calc(24px + 28px + 28px + clamp(3.75rem,21vw,7rem)*2.97);height:150px}
   .palco .bt{width:100%}.palco{padding-top:20px}.fim .ac .bt{margin-top:0}.fim .ac{margin-top:24px}
   .fita{flex-direction:column;gap:14px}.fita div{flex:none!important;display:grid;grid-template-columns:auto 1fr;gap:0 12px;align-items:center}.fita i{width:14px;height:44px;grid-row:1}.fita div{grid-template-columns:14px auto 1fr}.fita b{margin:0}.fita span{margin:0}
-  .abas{position:fixed;inset:auto 0 0;z-index:20;margin:0;background:var(--escuro);display:grid;grid-template-columns:repeat(3,1fr);gap:0;padding-bottom:env(safe-area-inset-bottom)}.abas a{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:.8125rem;padding:9px 4px;border:0;border-top:3px solid transparent;position:relative}.abas svg{display:block;width:22px;height:22px}.abas i{position:absolute;top:4px;left:calc(50% + 8px)}
+  .abas{position:fixed;inset:auto 0 0;z-index:20;margin:0;background:var(--escuro);display:grid;grid-template-columns:repeat(4,1fr);gap:0;padding-bottom:env(safe-area-inset-bottom)}.abas a{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:.8125rem;padding:9px 4px;border:0;border-top:3px solid transparent;position:relative}.abas svg{display:block;width:22px;height:22px}.abas i{position:absolute;top:4px;left:calc(50% + 8px)}
   body.gestor{padding-bottom:70px}
 }
-@media(max-width:520px){.filtros select{width:100%}table{font-size:.9375rem}.cor{margin-inline-end:8px}.cel{display:none}.cab h2{font-size:2.125rem}th,td{padding-inline-end:14px}.linhas .leve{flex:1}.form{padding-inline:20px}dialog{padding:22px 18px}.topo .titulo{font-size:.9375rem}}
+@media(max-width:520px){.filtros select{width:100%}table{font-size:.9375rem}.cor{margin-inline-end:8px}.cel{display:none}.sm{display:inline}.time td:nth-child(2){width:112px;padding-inline-end:8px}.time .tag{white-space:normal;font-size:.8125rem;line-height:1.25;display:inline-block}.time .sup td:first-child{padding-inline-start:34px;background-position:12px 0,12px 50%}.time .coo td:first-child{padding-inline-start:12px}.time td:last-child{width:62px;padding-inline-end:8px!important}.cab h2{font-size:2.125rem}th,td{padding-inline-end:14px}.linhas .leve{flex:1}.form{padding-inline:20px}dialog{padding:22px 18px}.topo .titulo{font-size:.9375rem}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition-duration:.01ms!important}}

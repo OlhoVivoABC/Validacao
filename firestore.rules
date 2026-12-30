@@ -19,6 +19,27 @@ service cloud.firestore {
         && cadastro().status == 'liberado';
     }
 
+    // O papel de cada pessoa vem da lista da equipe, pelo e-mail do login
+    function email() { return request.auth.token.email.lower(); }
+    function equipe(e) { return get(/databases/$(database)/documents/equipe/$(e)).data; }
+    function supervisor() { return liberado() && equipe(email()).papel == 'supervisor'; }
+    function coordenador() { return liberado() && equipe(email()).papel == 'coordenador'; }
+
+    // Gerência > coordenador > supervisor. Só o gestor muda.
+    match /equipe/{pessoa} {
+      allow get: if gestor()
+        || (logado() && pessoa == email())
+        || (supervisor() && pessoa == equipe(email()).coord);
+      allow list, delete: if gestor();
+      allow create, update: if gestor()
+        && request.resource.data.keys().hasOnly(['nome','papel','gerencia','coord'])
+        && request.resource.data.nome is string
+        && request.resource.data.nome.size() > 0
+        && request.resource.data.nome.size() <= 80
+        && ((request.resource.data.papel == 'coordenador' && request.resource.data.coord == '')
+          || (request.resource.data.papel == 'supervisor' && equipe(request.resource.data.coord).papel == 'coordenador'));
+    }
+
     match /usuarios/{uid} {
       allow get: if gestor() || (logado() && request.auth.uid == uid);
       allow list: if gestor();
@@ -46,10 +67,14 @@ service cloud.firestore {
       allow delete: if gestor();
     }
 
-    // Cada coordenador vê e lança só as suas validações
+    // situacao: 'aguardando' (o supervisor lançou), 'devolvida' (o coordenador pediu correção)
+    // ou 'aprovada' (está na base). Só o coordenador da equipe aprova.
     match /validacoes/{val} {
-      allow get: if gestor() || (liberado() && (resource == null || resource.data.uid == request.auth.uid));
-      allow list: if gestor() || (liberado() && resource.data.uid == request.auth.uid);
+      function minha(d) { return d.uid == request.auth.uid; }
+      function daMinhaEquipe(d) { return coordenador() && d.coordEmail == email(); }
+
+      allow get: if gestor() || (liberado() && (resource == null || minha(resource.data) || daMinhaEquipe(resource.data)));
+      allow list: if gestor() || daMinhaEquipe(resource.data) || (liberado() && minha(resource.data));
 
       function fotosValidas() {
         return request.resource.data.fotos is list
@@ -57,12 +82,25 @@ service cloud.firestore {
           && ['f_frente','f_conector','f_sn','f_powermeter','f_magictool'].hasAll(request.resource.data.fotos);
       }
 
-      // O coordenador é sempre o nome do cadastro, e a data é a do servidor
-      allow create: if liberado()
-        && request.resource.data.keys().hasOnly(['uid','coordenador','respostas','fotos','envio','criadoEm'])
-        && request.resource.data.keys().hasAll(['uid','coordenador','respostas','fotos','envio','criadoEm'])
+      // Supervisor: entra aguardando, no nome do coordenador dele
+      function doSupervisor(d) {
+        return supervisor()
+          && d.situacao == 'aguardando'
+          && d.supervisor == equipe(email()).nome
+          && d.coordEmail == equipe(email()).coord
+          && d.coordenador == equipe(equipe(email()).coord).nome;
+      }
+      // Coordenador: entra direto na base
+      function doCoordenador(d) {
+        return coordenador()
+          && d.situacao == 'aprovada'
+          && d.supervisor == ''
+          && d.coordEmail == email()
+          && d.coordenador == equipe(email()).nome;
+      }
+      allow create: if (doSupervisor(request.resource.data) || doCoordenador(request.resource.data))
+        && request.resource.data.keys().hasOnly(['uid','coordenador','coordEmail','supervisor','situacao','respostas','fotos','envio','criadoEm'])
         && request.resource.data.uid == request.auth.uid
-        && request.resource.data.coordenador == cadastro().nome
         && request.resource.data.envio.matches('[a-z0-9]{8,40}')
         && val == request.auth.uid + '_' + request.resource.data.envio
         && request.resource.data.respostas is map && request.resource.data.respostas.size() <= 30
@@ -72,26 +110,51 @@ service cloud.firestore {
         && fotosValidas()
         && request.resource.data.criadoEm == request.time;
 
-      // Depois de enviada, a única mudança possível é acrescentar as fotos da visita
-      allow update: if liberado()
-        && resource.data.uid == request.auth.uid
-        && resource.data.respostas.visita == 'Sim'
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fotos'])
-        && fotosValidas()
-        && request.resource.data.fotos.hasAll(resource.data.fotos);
+      // O coordenador confere: aprova ou devolve com o motivo. Não muda as respostas.
+      function confere() {
+        return daMinhaEquipe(resource.data)
+          && resource.data.situacao == 'aguardando'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['situacao','devolucao','decididoEm'])
+          && request.resource.data.decididoEm == request.time
+          && request.resource.data.devolucao is string
+          && ((request.resource.data.situacao == 'aprovada' && request.resource.data.devolucao == '')
+            || (request.resource.data.situacao == 'devolvida'
+              && request.resource.data.devolucao.size() > 0
+              && request.resource.data.devolucao.size() <= 300));
+      }
+      // Fotos da visita: o supervisor junta até a aprovação; depois, só o coordenador
+      function juntaFotos() {
+        return ((supervisor() && minha(resource.data) && resource.data.situacao == 'aguardando')
+            || (daMinhaEquipe(resource.data) && resource.data.situacao == 'aprovada'))
+          && resource.data.respostas.visita == 'Sim'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fotos'])
+          && fotosValidas()
+          && request.resource.data.fotos.hasAll(resource.data.fotos);
+      }
+      // Supervisor mudou de coordenador: o que está em aberto vai junto
+      function mudaDeEquipe() {
+        return gestor()
+          && resource.data.situacao != 'aprovada'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['coordenador','coordEmail']);
+      }
+      allow update: if confere() || juntaFotos() || mudaDeEquipe();
 
-      allow delete: if gestor();
+      // O supervisor só apaga a própria devolvida (ao corrigir, ela dá lugar à nova)
+      function devolvidaMinha(d) { return supervisor() && minha(d) && d.situacao == 'devolvida'; }
+      allow delete: if gestor() || devolvidaMinha(resource.data);
 
       match /fotos/{foto} {
-        allow read: if gestor() || (liberado()
-          && get(/databases/$(database)/documents/validacoes/$(val)).data.uid == request.auth.uid);
+        function antes() { return get(/databases/$(database)/documents/validacoes/$(val)).data; }
+        function depois() { return getAfter(/databases/$(database)/documents/validacoes/$(val)).data; }
+        allow read: if gestor() || (liberado() && (minha(antes()) || daMinhaEquipe(antes())));
         allow create: if liberado()
           && request.resource.data.keys().hasOnly(['b'])
           && request.resource.data.b is bytes
           && request.resource.data.b.size() <= 400000
-          && getAfter(/databases/$(database)/documents/validacoes/$(val)).data.uid == request.auth.uid
-          && foto in getAfter(/databases/$(database)/documents/validacoes/$(val)).data.fotos;
-        allow delete: if gestor();
+          && ((supervisor() && minha(depois()) && depois().situacao == 'aguardando')
+            || (daMinhaEquipe(depois()) && depois().situacao == 'aprovada'))
+          && foto in depois().fotos;
+        allow delete: if gestor() || devolvidaMinha(antes());
       }
     }
   }

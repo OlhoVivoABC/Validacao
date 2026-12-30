@@ -8,17 +8,17 @@ let auth=null, db=null;
 if(MODO==='nuvem'){ firebase.initializeApp(firebaseConfig); auth=firebase.auth(); db=firebase.firestore(); auth.languageCode='pt-BR'; }
 
 const Acesso = {
-  nome:'', _off:null,
+  nome:'', _offs:[], _solta(){ this._offs.forEach(f=>f()); this._offs=[]; },
   // chama cb({estado, user, gestor}) sempre que a situação muda
-  // estados: fora, verificar, pendente, recusado, liberado, semconfig, erro
+  // estados: fora, verificar, pendente, recusado, semequipe, liberado, semconfig, erro
   observar(cb){
-    if(MODO==='demo') return cb({estado:'liberado',gestor:false,demo:true,user:null});
+    if(MODO==='demo') return cb({estado:'liberado',gestor:false,demo:true,pessoa:DEMO_PESSOA.coo});
     if(MODO==='semconfig') return cb({estado:'semconfig'});
     auth.onAuthStateChanged(u=>this._situacao(u,cb));
     this._cb=cb;
   },
   async _situacao(u,cb){
-    if(this._off){this._off();this._off=null}
+    this._solta();
     if(!u) return cb({estado:'fora'});
     if(u.email.toLowerCase()===EMAIL_GESTOR.toLowerCase()){
       if(!u.emailVerified) return cb({estado:'verificar',user:u});
@@ -33,10 +33,25 @@ const Acesso = {
       else if(u.emailVerified && !d.data().emailConfirmado) await ref.update({emailConfirmado:true});
     }catch(e){ return cb({estado:'erro',user:u,erro:e}); }
     if(auth.currentUser!==u) return;
-    this._off=ref.onSnapshot(d=>{
-      const s=d.exists?d.data().status:'recusado';
-      cb({estado:['liberado','pendente'].includes(s)?s:'recusado',gestor:false,user:u,dados:d.data()});
-    },e=>cb({estado:'erro',user:u,erro:e}));
+    const erro=e=>cb({estado:'erro',user:u,erro:e}), eq=db.collection('equipe'), email=u.email.toLowerCase();
+    let status='', eu, chefe, offChefe=null, deQuem='';
+    const conta=()=>{ // o papel vem da lista da equipe; o coordenador do supervisor também
+      if(status!=='liberado') return cb({estado:status==='pendente'?status:'recusado',gestor:false,user:u});
+      if(eu===undefined) return;
+      if(!eu) return cb({estado:'semequipe',user:u});
+      const sup=eu.papel==='supervisor'; if(sup && chefe===undefined) return;
+      cb({estado:'liberado',gestor:false,user:u,pessoa:{uid:u.uid,email,nome:eu.nome,papel:eu.papel,coord:sup?eu.coord:email,coordNome:sup?chefe:eu.nome}});
+    };
+    this._offs=[()=>offChefe&&offChefe(), ref.onSnapshot(d=>{
+      const antes=status; status=d.exists?d.data().status:'recusado';
+      if(status==='liberado' && antes!=='liberado') this._offs.push(eq.doc(email).onSnapshot(d=>{
+        eu=d.exists?d.data():null; const c=eu&&eu.papel==='supervisor'?eu.coord:'';
+        if(c!==deQuem){ deQuem=c; chefe=undefined; if(offChefe){offChefe();offChefe=null}
+          if(c) offChefe=eq.doc(c).onSnapshot(x=>{ chefe=x.exists?x.data().nome:''; conta(); },erro); }
+        conta();
+      },erro));
+      conta();
+    },erro)];
   },
   entrar:(email,senha)=>auth.signInWithEmailAndPassword(email,senha),
   async cadastrar(nome,email,senha){ this.nome=nome; const c=await auth.createUserWithEmailAndPassword(email,senha); await c.user.sendEmailVerification().catch(()=>{}); },
@@ -49,24 +64,43 @@ const Acesso = {
   usuarios:(cb,err)=>db.collection('usuarios').onSnapshot(s=>cb(s.docs.map(d=>({uid:d.id,...d.data()}))),err),
   decidir:(uid,status)=>db.collection('usuarios').doc(uid).update({status,decididoEm:firebase.firestore.FieldValue.serverTimestamp()}),
 
+  // a lista da equipe fica no banco, nunca nos arquivos do site, que são públicos
+  equipe(cb,err){ if(MODO==='demo'){ cb(DEMO_EQUIPE); return ()=>{}; } return db.collection('equipe').onSnapshot(s=>cb(s.docs.map(d=>({email:d.id,...d.data()}))),err); },
+  async salvarPessoa({email,nome,papel,gerencia,coord},abertas=[],coordNome=''){
+    const p={nome,papel,gerencia,coord};
+    if(MODO==='demo'){ const e=DEMO_EQUIPE.find(x=>x.email===email); e?Object.assign(e,p):DEMO_EQUIPE.push({email,...p}); abertas.forEach(v=>Object.assign(v,{coordEmail:coord,coordenador:coordNome})); return; }
+    const b=db.batch(); b.set(db.collection('equipe').doc(email),p);
+    abertas.forEach(v=>b.update(db.collection('validacoes').doc(v.id),{coordEmail:coord,coordenador:coordNome})); await b.commit();
+  },
+  async tirarPessoa(email){ if(MODO==='demo'){ DEMO_EQUIPE.splice(DEMO_EQUIPE.findIndex(x=>x.email===email),1); return; } await db.collection('equipe').doc(email).delete(); },
+
   /* ---------- validações ---------- */
-  // coordenador recebe as suas; gestor recebe todas dos últimos DIAS_GESTOR dias
-  observarVals(uid,cb,err){
-    if(MODO==='demo'){ this._demo=()=>cb(DEMO_VALS.filter(v=>!uid||v.uid===uid)); this._demo(); return ()=>{}; }
-    const c=db.collection('validacoes'), q=uid ? c.where('uid','==',uid) : c.where('criadoEm','>=',new Date(Date.now()-DIAS_GESTOR*864e5));
+  // supervisor recebe as suas, coordenador as da equipe dele, gestor todas dos últimos DIAS_GESTOR dias
+  observarVals(eu,cb,err){
+    const [campo,valor]=!eu?[]:eu.papel==='supervisor'?['uid',eu.uid]:['coordEmail',eu.email];
+    if(MODO==='demo'){ this._demo=()=>cb(DEMO_VALS.filter(v=>!eu||v[campo]===valor)); this._demo(); return ()=>{}; }
+    const c=db.collection('validacoes'), q=eu ? c.where(campo,'==',valor) : c.where('criadoEm','>=',new Date(Date.now()-DIAS_GESTOR*864e5));
     return q.onSnapshot(s=>cb(s.docs.map(d=>{const x=d.data({serverTimestamps:'estimate'});return {...x,id:d.id,quando:x.criadoEm.toDate()}})),err);
   },
-  // tudo ou nada: a validação e as fotos entram juntas
-  async lancar(v,fotos){
+  // tudo ou nada: a validação e as fotos entram juntas. Ao corrigir, a devolvida (antiga) sai no mesmo passo
+  async lancar(v,fotos,antiga){
     const id=v.uid+'_'+v.envio;
-    if(MODO==='demo'){ DEMO_VALS.push({...v,id,quando:new Date()}); DEMO_FOTOS[id]=fotos; this._demo&&this._demo(); return; }
+    if(MODO==='demo'){ if(antiga) DEMO_VALS.splice(DEMO_VALS.findIndex(x=>x.id===antiga.id),1); DEMO_VALS.push({...v,id,quando:new Date()}); DEMO_FOTOS[id]=fotos; this._demo&&this._demo(); return; }
     if(!navigator.onLine) throw Object.assign(new Error('offline'),{code:'unavailable'});
     const ref=db.collection('validacoes').doc(id);
     await db.runTransaction(async t=>{
       if((await t.get(ref)).exists) return; // mesmo envio: já tinha chegado
       t.set(ref,{...v,criadoEm:firebase.firestore.FieldValue.serverTimestamp()});
       for(const k of v.fotos) t.set(ref.collection('fotos').doc(k),{b:firebase.firestore.Blob.fromUint8Array(fotos[k])});
+      if(antiga){ const a=db.collection('validacoes').doc(antiga.id); antiga.fotos.forEach(k=>t.delete(a.collection('fotos').doc(k))); t.delete(a); }
     });
+  },
+  // o coordenador confere: sem motivo, aprova; com motivo, devolve ao supervisor
+  async conferir(v,motivo){
+    const m={situacao:motivo?'devolvida':'aprovada',devolucao:motivo};
+    if(MODO==='demo'){ Object.assign(DEMO_VALS.find(x=>x.id===v.id),m,{decididoEm:new Date()}); return this._demo(); }
+    if(!navigator.onLine) throw Object.assign(new Error('offline'),{code:'unavailable'});
+    await db.collection('validacoes').doc(v.id).update({...m,decididoEm:firebase.firestore.FieldValue.serverTimestamp()});
   },
   // fotos da visita que ficaram para depois
   async juntarFotos(v,fotos){
