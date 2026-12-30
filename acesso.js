@@ -39,6 +39,7 @@ const Acesso = {
       if(status!=='liberado') return cb({estado:status==='pendente'?status:'recusado',gestor:false,user:u});
       if(eu===undefined) return;
       if(!eu) return cb({estado:'semequipe',user:u});
+      if(eu.papel==='leitor') return cb({estado:'leitor',user:u});
       const sup=eu.papel==='supervisor'; if(sup && chefe===undefined) return;
       cb({estado:'liberado',gestor:false,user:u,pessoa:{uid:u.uid,email,nome:eu.nome,papel:eu.papel,coord:sup?eu.coord:email,coordNome:sup?chefe:eu.nome}});
     };

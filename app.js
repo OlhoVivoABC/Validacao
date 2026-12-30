@@ -95,6 +95,7 @@ function entrada(modo){
   } else {
     const t = { recusado: ['Acesso não liberado', 'O gestor não liberou este cadastro. Fale com ele se achar que foi engano.'],
       semequipe: ['E-mail fora da lista da equipe', `O e-mail ${s.user && s.user.email} não está ligado a nenhuma equipe. Peça ao gestor para incluir você. Esta tela abre sozinha depois disso.`],
+      leitor: ['Acesso da planilha', 'Este cadastro serve só para o Excel buscar as validações aprovadas. Para lançar, entre com o seu.'],
       semconfig: ['Falta configurar o login', 'Cole os dados do Firebase no arquivo config.js, como explica o LEIA-ME.'],
       erro: ['Não foi possível verificar o acesso', erroPt(s.erro)] }[s.estado];
     c = `<h2>${t[0]}</h2><p>${esc(t[1])}</p>${s.user ? '<div class="pe"><button class="lk" id="outra">Sair</button></div>' : ''}`;
@@ -322,10 +323,10 @@ const naLista = email => EQ.find(e => e.email === String(email).toLowerCase());
 const porNome = (a, b) => a.nome.localeCompare(b.nome);
 function acessoDe(email){ const u = USERS.filter(u => u.email.toLowerCase() === email).map(u => u.status); return u.includes('liberado') ? '<span class="tag ok">Com acesso</span>' : u.includes('pendente') ? '<span class="tag pend">Aguardando liberação</span>' : u.length ? '<span class="tag dev">Bloqueado</span>' : '<span class="tag">Sem cadastro</span>'; }
 function gEquipe(){
-  const co = EQ.filter(e => e.papel === 'coordenador'), su = EQ.filter(e => e.papel === 'supervisor'), gs = [...new Set(co.map(c => c.gerencia))].sort((a, b) => a.localeCompare(b));
+  const co = EQ.filter(e => e.papel === 'coordenador'), su = EQ.filter(e => e.papel === 'supervisor'), le = EQ.filter(e => e.papel === 'leitor'), gs = [...new Set(co.map(c => c.gerencia))].sort((a, b) => a.localeCompare(b));
   const linha = (e, c) => `<tr class="${c}"><td><b>${esc(e.nome)}</b><br><span class="leve">${esc(e.email)}</span></td><td>${acessoDe(e.email)}</td><td><button class="lk" data-ed="${esc(e.email)}" aria-label="Editar ${esc(e.nome)}">Editar</button></td></tr>`;
   app.innerHTML = `<div class="w pag"><div class="cab"><h1>Equipe</h1><button class="bt peq" id="inc">Incluir pessoa</button></div><p class="leve">${pl(co.length, 'coordenador', 'coordenadores')} e ${pl(su.length, 'supervisor', 'supervisores')}. O que o supervisor lança vai para a conferência do coordenador dele.</p>
-    ${gs.map(g => `<section class="vis"><div class="cab"><h2>Gerência ${esc(g)}</h2></div>${co.filter(c => c.gerencia === g).sort(porNome).map(c => `<table class="time"><tbody>${linha(c, 'coo')}${su.filter(s => s.coord === c.email).sort(porNome).map(s => linha(s, 'sup')).join('')}</tbody></table>`).join('')}</section>`).join('') || '<p class="vazio">Ninguém na lista ainda. Comece incluindo um coordenador.</p>'}</div>`;
+    ${gs.map(g => `<section class="vis"><div class="cab"><h2>Gerência ${esc(g)}</h2></div>${co.filter(c => c.gerencia === g).sort(porNome).map(c => `<table class="time"><tbody>${linha(c, 'coo')}${su.filter(s => s.coord === c.email).sort(porNome).map(s => linha(s, 'sup')).join('')}</tbody></table>`).join('')}</section>`).join('') || '<p class="vazio">Ninguém na lista ainda. Comece incluindo um coordenador.</p>'}${le.length ? `<section class="vis"><div class="cab"><h2>Planilha do Excel</h2><span class="leve">Só lê as validações aprovadas.</span></div><table class="time"><tbody>${le.map(e => linha(e, 'coo')).join('')}</tbody></table></section>` : ''}</div>`;
   $('#inc').onclick = () => pessoa({}); $$('[data-ed]').forEach(b => b.onclick = () => pessoa(naLista(b.dataset.ed)));
 }
 function pessoa(e){
@@ -333,11 +334,11 @@ function pessoa(e){
   d.innerHTML = `<form class="pes"><h2>${nova ? 'Incluir pessoa' : 'Editar pessoa'}</h2>
     <label class="c">Nome<input name="nome" maxlength="80" required value="${esc(e.nome || '')}"></label>
     <label class="c">E-mail do cadastro<input name="email" type="email" required value="${esc(e.email || '')}" ${nova ? '' : 'readonly'}></label>
-    <label class="c">Função<select name="papel" ${time.length ? 'disabled' : ''}><option value="supervisor">Supervisor</option><option value="coordenador" ${e.papel === 'coordenador' ? 'selected' : ''}>Coordenador</option></select></label>
+    <label class="c">Função<select name="papel" ${time.length ? 'disabled' : ''}><option value="supervisor">Supervisor</option><option value="coordenador" ${e.papel === 'coordenador' ? 'selected' : ''}>Coordenador</option><option value="leitor" ${e.papel === 'leitor' ? 'selected' : ''}>Planilha do Excel (só leitura)</option></select></label>
     <label class="c" id="lCo">Coordenador<select name="coord">${co.map(c => `<option value="${esc(c.email)}" ${c.email === e.coord ? 'selected' : ''}>${esc(c.nome)}</option>`).join('')}</select></label>
     <label class="c" id="lGe">Gerência<input name="gerencia" maxlength="60" list="gers" value="${esc(e.gerencia || '')}"></label><datalist id="gers">${[...new Set(EQ.map(x => x.gerencia).filter(Boolean))].map(g => `<option value="${esc(g)}">`).join('')}</datalist>
     <p class="msg" role="alert"></p><div class="ac">${nova ? '' : '<button type="button" class="bt sec" id="tira">Tirar da equipe</button>'}<button type="button" class="bt sec" id="fec">Cancelar</button><button class="bt">Salvar</button></div></form>${ASSINA}`;
-  const f = $('form', d), diz = t => { $('.msg', f).textContent = t; }, muda = () => { const s = f.papel.value === 'supervisor'; $('#lCo').hidden = !s; $('#lGe').hidden = s; f.gerencia.required = !s; };
+  const f = $('form', d), diz = t => { $('.msg', f).textContent = t; }, muda = () => { const s = f.papel.value; $('#lCo').hidden = s !== 'supervisor'; $('#lGe').hidden = s !== 'coordenador'; f.gerencia.required = s === 'coordenador'; };
   f.papel.onchange = muda; muda(); if(!d.open) d.showModal(); d.scrollTop = 0; d.onclick = null; $('#fec').onclick = () => d.close();
   const depois = t => { d.close(); avisar(t); if(telaAnt === 'equipe' || telaAnt === 'acessos') desenhar(); };
   f.onsubmit = async ev => { ev.preventDefault(); const email = f.email.value.trim().toLowerCase(), papel = f.papel.value, sup = papel === 'supervisor';
@@ -345,14 +346,14 @@ function pessoa(e){
     if(email === EMAIL_GESTOR.toLowerCase()) return diz('Este é o e-mail do gestor. Use outro para lançar validações.');
     const c = sup ? naLista(f.coord.value) : null, uids = USERS.filter(u => u.email.toLowerCase() === email).map(u => u.uid);
     const abertas = c && e.coord && c.email !== e.coord ? VALS.filter(v => uids.includes(v.uid) && !naBase(v)) : [];   // o que está em aberto vai para o novo coordenador
-    try { await Acesso.salvarPessoa({ email, nome: f.nome.value.trim().replace(/\s+/g, ' '), papel, gerencia: sup ? '' : f.gerencia.value.trim(), coord: sup ? c.email : '' }, abertas, c ? c.nome : ''); depois('Equipe atualizada.'); } catch(x){ diz(erroPt(x)); } };
+    try { await Acesso.salvarPessoa({ email, nome: f.nome.value.trim().replace(/\s+/g, ' '), papel, gerencia: papel === 'coordenador' ? f.gerencia.value.trim() : '', coord: sup ? c.email : '' }, abertas, c ? c.nome : ''); depois('Equipe atualizada.'); } catch(x){ diz(erroPt(x)); } };
   if($('#tira')) $('#tira').onclick = async () => { if(time.length) return diz(`${pl(time.length, 'supervisor responde', 'supervisores respondem')} a esta pessoa. Passe para outro coordenador antes.`);
     if(!confirm(`Tirar ${e.nome} da equipe? A pessoa deixa de lançar; o que já está na base continua.`)) return; try { await Acesso.tirarPessoa(e.email); depois('Pessoa retirada da equipe.'); } catch(x){ diz(erroPt(x)); } };
 }
 
 function gAcessos(){
   const o = { pendente: 0, liberado: 1, recusado: 2 }, l = [...USERS].sort((a, b) => o[a.status] - o[b.status] || a.nome.localeCompare(b.nome));
-  const papel = e => !e ? '<span class="tag dev">Fora da lista da equipe</span>' : e.papel === 'coordenador' ? `Coordenador, gerência ${esc(e.gerencia)}` : `Supervisor de ${esc((naLista(e.coord) || {}).nome || '')}`;
+  const papel = e => !e ? '<span class="tag dev">Fora da lista da equipe</span>' : e.papel === 'leitor' ? 'Planilha do Excel, só leitura' : e.papel === 'coordenador' ? `Coordenador, gerência ${esc(e.gerencia)}` : `Supervisor de ${esc((naLista(e.coord) || {}).nome || '')}`;
   app.innerHTML = `<div class="w pag"><div class="cab"><h1>Acessos</h1><span class="leve">Libere só quem você reconhece.</span></div>${l.length ? `<div class="rol"><table><thead><tr><th>Pessoa</th><th class="cel">Na equipe</th><th class="cel">Situação</th><th></th></tr></thead><tbody>${l.map(u => { const e = naLista(u.email); return `<tr><td><b>${esc(e ? e.nome : u.nome)}</b><br><span class="leve">${esc(u.email)}, ${u.emailConfirmado ? 'confirmado' : 'não confirmado'}</span><span class="sm"><br>${papel(e)}</span></td><td class="cel">${papel(e)}</td><td class="cel"><span class="tag ${{ pendente: 'pend', liberado: 'ok' }[u.status] || ''}">${{ pendente: 'Aguardando', liberado: 'Liberado', recusado: 'Bloqueado' }[u.status]}</span></td><td><div class="ac">${!e ? `<button class="bt peq" data-pes="${esc(u.uid)}">Incluir na equipe</button>` : u.status !== 'liberado' ? `<button class="bt peq" data-dec="liberado" data-u="${esc(u.uid)}">Liberar</button>` : ''}${u.status !== 'recusado' ? `<button class="bt sec peq" data-dec="recusado" data-u="${esc(u.uid)}">${u.status === 'pendente' ? 'Recusar' : 'Bloquear'}</button>` : ''}</div></td></tr>`; }).join('')}</tbody></table></div>` : '<p class="vazio">Ninguém se cadastrou ainda.</p>'}</div>`;
   $$('[data-pes]').forEach(b => b.onclick = () => { const u = USERS.find(u => u.uid === b.dataset.pes); pessoa({ nome: u.nome, email: u.email.toLowerCase() }); });
   $$('[data-dec]').forEach(b => b.onclick = async () => { const u = USERS.find(u => u.uid === b.dataset.u), dec = b.dataset.dec;

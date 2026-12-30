@@ -24,19 +24,22 @@ service cloud.firestore {
     function equipe(e) { return get(/databases/$(database)/documents/equipe/$(e)).data; }
     function supervisor() { return liberado() && equipe(email()).papel == 'supervisor'; }
     function coordenador() { return liberado() && equipe(email()).papel == 'coordenador'; }
+    // Acesso da planilha do Excel: só lê o que está na base, sem fotos
+    function leitor() { return liberado() && equipe(email()).papel == 'leitor'; }
 
     // Gerência > coordenador > supervisor. Só o gestor muda.
     match /equipe/{pessoa} {
       allow get: if gestor()
         || (logado() && pessoa == email())
-        || (supervisor() && pessoa == equipe(email()).coord);
+        || (supervisor() && pessoa == equipe(email()).coord)
+        || (leitor() && resource.data.papel == 'coordenador');
       allow list, delete: if gestor();
       allow create, update: if gestor()
         && request.resource.data.keys().hasOnly(['nome','papel','gerencia','coord'])
         && request.resource.data.nome is string
         && request.resource.data.nome.size() > 0
         && request.resource.data.nome.size() <= 80
-        && ((request.resource.data.papel == 'coordenador' && request.resource.data.coord == '')
+        && ((request.resource.data.papel in ['coordenador','leitor'] && request.resource.data.coord == '')
           || (request.resource.data.papel == 'supervisor' && equipe(request.resource.data.coord).papel == 'coordenador'));
     }
 
@@ -74,7 +77,7 @@ service cloud.firestore {
       function daMinhaEquipe(d) { return coordenador() && d.coordEmail == email(); }
 
       allow get: if gestor() || (liberado() && (resource == null || minha(resource.data) || daMinhaEquipe(resource.data)));
-      allow list: if gestor() || daMinhaEquipe(resource.data) || (liberado() && minha(resource.data));
+      allow list: if gestor() || (leitor() && resource.data.situacao == 'aprovada') || daMinhaEquipe(resource.data) || (liberado() && minha(resource.data));
 
       function fotosValidas() {
         return request.resource.data.fotos is list

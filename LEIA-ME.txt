@@ -58,6 +58,9 @@ COMO FUNCIONA
   todas, dos últimos 90 dias.
 - Sem internet, a validação fica guardada no aparelho até a pessoa enviar.
 
+- A planilha do Excel usa um cadastro próprio, com a função "Planilha do
+  Excel" na aba Equipe. Ele só lê as aprovadas e não abre o site.
+
 
 MUDAR AS PERGUNTAS   perguntas.js, com a explicação no começo do arquivo.
 MUDAR AS CORES       primeiro bloco do estilo.css. As dos motivos ficam no
